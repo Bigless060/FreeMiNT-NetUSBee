@@ -1,0 +1,22 @@
+{
+  "M0_bf_buflen": 0,
+  "M0_bf_dstart": 4,
+  "M0_bf_dend": 8,
+  "M0_bf_next": 12,
+  "M0_bf_info": 26,
+  "M0_if_name": 0,
+  "M0_if_unit": 16,
+  "M0_if_snd": 62,
+  "M0_if_rcv": 84,
+  "M0_if_open": 106,
+  "M0_if_close": 110,
+  "M0_if_output": 114,
+  "M0_if_ioctl": 118,
+  "M0_Nif": 176,
+  "M0_NDif": 176,
+  "M2_dev_tbusy": 2,
+  "M2_dev_trans_start": 4,
+  "M2_dev_dev_addr": 10,
+  "M2_lcl_irqlock": 24,
+  "M2_Ndevice": 72
+}

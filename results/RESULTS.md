@@ -1,0 +1,9 @@
+# Historical results
+
+On 2026-10-31 a Falcon 060/CT63e, approximately 89 MHz, FreeMiNT 1.19a and NetUSBee used fixed candidate SHA-256 `1b673d60d735bc31f98a50a28bbe2a1cd0d42fee345258c169c204828ef49742`. Original 1.14 binary SHA-256: `a1387636211ea096b4a478fc26343771c4965447698be7d56c9b9f6e296e9d37`. The original peer was a wired NAS; the new peer was a Wi-Fi laptop. Different data paths and source versions prevent isolation of the patch's effect.
+
+Short UDP TX: 100 sequenced datagrams per run, three runs per payload, burst four with 40 ms gaps. For payloads of 16 and 17 bytes, 75/300 arrived before and 300/300 after. For 18, 19 and 32 bytes, 300/300 arrived in both conditions. All 1800 datagrams in the new control, including the burst-one control, arrived with no duplicates. On-wire padding was not independently captured.
+
+TCP used 262144 bytes per transfer, three measured repetitions after warm-up; reported medians in decimal kB/s. At 8192-byte buffers Falcon receive was 23.127 before and 112.267 after; Falcon transmit was 277.401 before and 273.067 after. These are configuration comparisons, not a measured causal speedup. UDP RX remained burst-sensitive; no tenfold RX improvement was confirmed. A separate long application workaround regressed from 146.552 to 27.300 kB/s; the cause is unknown.
+
+The historical run completed 84 TCP transfers (including 21 warm-ups), 18 UDP RX and 18 short UDP TX tests without a recorded crash. It was not a multi-day stability test. The final auxiliary bind check failed after measurements; complete listener cleanup was not independently confirmed. No new tests were run for this package. The separate NetUSBee-Driver-Comparison project labels its own enec3-fixed independent benchmark as not measured; it is not evidence that the earlier Falcon-NetUSBee run did not occur.

@@ -1,0 +1,12 @@
+/build/
+*.o
+*.prg
+*.xif
+*.lst
+__pycache__/
+*.pyc
+*.rej
+*.orig
+/enec3.s
+.env
+.env.*

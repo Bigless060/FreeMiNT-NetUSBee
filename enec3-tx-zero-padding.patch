@@ -1,0 +1,119 @@
+--- a/SRC/ENEMNET.S
++++ b/SRC/ENEMNET.S
+@@ -298,6 +298,7 @@
+ 
+ Rrx		REG	RrxBuf/RrxNif
+ 
++* Queued BUF stays unchanged; common TX routine pads in NIC RAM.
+ ENE_re_xmit	movem.l	Rrx,-(sp)
+ 		lea	if_ENE,RrxNif
+ 		move	if_snd+q_qlen(RrxNif),d0	; something to send?
+@@ -490,11 +491,7 @@
+ .c2		move.l	bf_dend(ReoNBuf),d0
+ 		move.l	bf_dstart(ReoNBuf),a0
+ 		sub.l	a0,d0
+-		cmp	#ETH_HLEN+ETH_MIN_DLEN,d0
+-		bge.b	.c3
+-
+-		moveq	#ETH_HLEN+ETH_MIN_DLEN,d0	; must at least be this long
+-
++* Pass actual BUF length only. ei_start_xmit appends zero padding.
+ .c3		moveq	#0,d1				; arg4: length second portion=0
+ 		suba.l	a1,a1				; arg3: NULL
+ **		move	d0,d0				; arg2: length  first portion
+--- a/SRC/NE.S
++++ b/SRC/NE.S
+@@ -278,10 +278,23 @@
+ * The maximum time waited (in jiffies) before assuming a Tx failed. (1000ms)
+ TX_TIMEOUT	EQU	((1000*HZ)/1000)
+ 
+-Rsx		REG	d3/RxBUS/RyBUS/a2/RcBUS/RdBUS
+-
+-
+-ei_start_xmit	move.w	d0,d2			; save arg
++Rsx		REG	d3-d4/RxBUS/RyBUS/a2/RcBUS/RdBUS
++
++
++* Validate both unsigned short portions before touching bus or source memory.
++* Standard untagged Ethernet maximum is 1514 bytes (without FCS).
++ei_start_xmit	cmp.w	#1514,d0
++		bhi.b	.badlength
++		cmp.w	#1514,d1
++		bhi.b	.badlength
++		move.w	d0,d2
++		add.w	d1,d2
++		beq.b	.badlength
++		cmp.w	#1514,d2
++		bls.b	.validlength
++.badlength	moveq	#1,d0
++		rts
++.validlength	move.w	d0,d2			; save arg
+ 		lockBUS				; aquire Bus, jumps to .doNothing
+ 						; on fail to lock with d0.l=-1
+ 		movem.l	Rsx,-(sp)
+@@ -317,7 +330,14 @@
+ 
+ .c1		move	d2,d3			; len1
+ 		add	d1,d3			; + len2 = total length
+-		move	d3,d0			; need lenght below again
++* d4 is a preserved, private padding count; never extend either source.
++		moveq	#0,d4
++		cmp.w	#60,d3
++		bhs.b	.length_ok
++		moveq	#60,d4
++		sub.w	d3,d4
++		moveq	#60,d3
++.length_ok	move	d3,d0			; actual DMA and wire length
+ 		putBUS	d0,EN0_RCNTLO		; DMA count
+ 		lsr.w	#8,d0
+ 		putBUS	d0,EN0_RCNTHI		; "
+@@ -330,6 +350,16 @@
+ 		RAM2NE	a2,d2			; put ethernet packet first  portion
+ 		RAM2NE	a1,d1			; put ethernet packet second portion
+ 
++* Append actual zero bytes to NIC RAM after BOTH packet portions.
++* No BUF tailroom assumption, no shared padding buffer, no allocation.
++		tst.w	d4
++		beq.b	.padding_done
++		subq.w	#1,d4
++		putBUS	#0,NE_DATAPORT
++		bra.b	.padding_next
++.padding_loop	putMore	#0,NE_DATAPORT
++.padding_next	dbra	d4,.padding_loop
++.padding_done
+ 		putBUSi	E8390_NODMA+E8390_START,E8390_CMD	; complete remote DMA
+ 		putBUSi	ENISR_RDC,EN0_ISR	; ack intr.
+ 
+--- a/SRC/BUSENEC3.I
++++ b/SRC/BUSENEC3.I
+@@ -139,7 +139,18 @@
+ * Assembler inst. REPT does not work inside a macro, we repeate explicitly
+ 	
+ RAM2NE		MACRO
+-		ext.l	\2			; clear upper word
++* Zero-length portion must not dereference its pointer. One/two bytes are
++* valid portions too; historical subq #2 / ble silently skipped these.
++		tst.w	\2
++		beq	.doNothing\@
++		cmp.w	#2,\2
++		bhi.b	.normal\@
++		putBUS	(\1)+,NE_DATAPORT
++		subq.w	#1,\2
++		beq	.doNothing\@
++		putMore	(\1)+,NE_DATAPORT
++		bra	.doNothing\@
++.normal\@	ext.l	\2			; clear upper word
+ 		subq.w	#2,\2			; first two puts are outside loop
+ 		ble	.doNothing\@		; nothing to do?
+ 		putBUS	(\1)+,NE_DATAPORT
+--- a/SRC/DEVSWIT.I
++++ b/SRC/DEVSWIT.I
+@@ -22,7 +22,7 @@
+ MinVersion	EQU	15
+ 
+ VersionStr	MACRO
+-		DC.B	'v\<MajVersion>.\<MinVersion> prd'
++		DC.B	'v\<MajVersion>.\<MinVersion> txfix1'
+ 		ENDM
+ 
+ 
